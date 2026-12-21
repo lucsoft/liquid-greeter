@@ -6,10 +6,13 @@ and SDL 3 detects gamepads and maps prompts for Steam Deck, Xbox and PlayStation
 
 ![Password sign-in at 2560×1440](docs/password.webp)
 
-![Controller PIN sign-in at 2560×1440](docs/controller.webp)
-
-The sign-in screenshots use the animated menu background from *The Last of Us Part II*.
+The password screenshot uses the animated menu background from *The Last of Us Part II*.
 [Steam Workshop wallpaper](https://steamcommunity.com/sharedfiles/filedetails/?id=2134446083)
+
+![Controller PIN sign-in at 2560×1440 with the Minecraft Butterfly House wallpaper](docs/controller.webp)
+
+The controller screenshot uses the animated *Minecraft Butterfly House* wallpaper.
+[Steam Workshop wallpaper](https://steamcommunity.com/sharedfiles/filedetails/?id=3262132143)
 
 ![Idle greeter with the live Koi Pond Wallpaper Engine scene](docs/koi-pond.webp)
 
