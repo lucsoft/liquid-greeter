@@ -1,4 +1,5 @@
 #include "auth.h"
+#include <glib/gi18n.h>
 #include "surface.h"
 #include <SDL3/SDL.h>
 #include <fontconfig/fontconfig.h>
@@ -38,7 +39,7 @@ static void update_pin(Greeter *state) {
         if (i < state->pin_length) gtk_widget_add_css_class(state->digits[i], "filled");
         else gtk_widget_remove_css_class(state->digits[i], "filled");
     }
-    gtk_label_set_text(GTK_LABEL(state->erase_label), state->pin_length ? "Löschen" : "Zurück");
+    gtk_label_set_text(GTK_LABEL(state->erase_label), state->pin_length ? _("Delete") : _("Back"));
 }
 
 static void entry_changed(GtkEditable *entry G_GNUC_UNUSED, Greeter *state) {
@@ -50,9 +51,9 @@ static void set_password_visible(Greeter *state, gboolean visible) {
     gtk_entry_set_visibility(GTK_ENTRY(state->entry), visible);
     gtk_button_set_icon_name(GTK_BUTTON(state->eye),
                              visible ? "view-conceal-symbolic" : "view-reveal-symbolic");
-    gtk_widget_set_tooltip_text(state->eye, visible ? "Passwort verbergen" : "Passwort anzeigen");
+    gtk_widget_set_tooltip_text(state->eye, visible ? _("Hide password") : _("Show password"));
     gtk_accessible_update_property(GTK_ACCESSIBLE(state->eye), GTK_ACCESSIBLE_PROPERTY_LABEL,
-        visible ? "Passwort verbergen" : "Passwort anzeigen", -1);
+        visible ? _("Hide password") : _("Show password"), -1);
     entry_changed(GTK_EDITABLE(state->entry), state);
 }
 
@@ -91,7 +92,7 @@ static void auth_thread(GTask *task, gpointer object G_GNUC_UNUSED,
                         gpointer secret, GCancellable *cancellable G_GNUC_UNUSED) {
     Greeter *state = g_task_get_source_tag(task);
     const char *error = state->preview
-        ? (g_str_equal(secret, "123456") ? NULL : "Das hat nicht geklappt. Versuch es noch einmal.")
+        ? (g_str_equal(secret, "123456") ? NULL : _("That did not work. Try again."))
         : greeter_login(state->socket_path, state->username, secret, state->pin_mode, state->command);
     explicit_bzero(secret, strlen(secret));
     g_task_return_pointer(task, (gpointer)error, NULL);
@@ -109,7 +110,7 @@ static void authenticate(Greeter *state, const char *credential) {
     state->pin_length = 0;
     update_pin(state);
     gtk_widget_set_sensitive(state->stack, FALSE);
-    gtk_label_set_text(GTK_LABEL(feedback(state)), "Anmeldung läuft …");
+    gtk_label_set_text(GTK_LABEL(feedback(state)), _("Signing in…"));
     gtk_widget_set_visible(feedback(state), TRUE);
     g_task_run_in_thread(task, auth_thread);
 }
@@ -293,7 +294,7 @@ static gboolean tick(gpointer data) {
     g_autoptr(GDateTime) now = g_date_time_new_now_local();
     g_autofree char *time = g_date_time_format(now, "%H:%M");
     if (g_strcmp0(gtk_label_get_text(GTK_LABEL(state->clock)), time) != 0) {
-        g_autofree char *date = g_date_time_format(now, "%A, %-d. %B %Y");
+        g_autofree char *date = g_date_time_format(now, _("%A, %B %-d, %Y"));
         gtk_label_set_text(GTK_LABEL(state->clock), time);
         gtk_label_set_text(GTK_LABEL(state->date), date);
     }
@@ -347,18 +348,18 @@ static GtkWidget *password_view(Greeter *state) {
     gtk_widget_add_css_class(state->row, "password-row");
     gtk_box_append(GTK_BOX(view), state->row);
     state->entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(state->entry), "Passwort");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(state->entry), _("Password"));
     gtk_entry_set_invisible_char(GTK_ENTRY(state->entry), 0x2022);
     gtk_entry_set_visibility(GTK_ENTRY(state->entry), FALSE);
     gtk_entry_set_input_purpose(GTK_ENTRY(state->entry), GTK_INPUT_PURPOSE_PASSWORD);
     gtk_widget_set_hexpand(state->entry, TRUE);
     gtk_editable_set_width_chars(GTK_EDITABLE(state->entry), 1);
-    gtk_accessible_update_property(GTK_ACCESSIBLE(state->entry), GTK_ACCESSIBLE_PROPERTY_LABEL, "Passwort", -1);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(state->entry), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Password"), -1);
     g_signal_connect(state->entry, "activate", G_CALLBACK(submit), state);
     g_signal_connect(state->entry, "changed", G_CALLBACK(entry_changed), state);
     gtk_box_append(GTK_BOX(state->row), state->entry);
-    state->eye = icon_button("view-reveal-symbolic", "Passwort anzeigen");
-    state->submit = icon_button("go-next-symbolic", "Anmelden");
+    state->eye = icon_button("view-reveal-symbolic", _("Show password"));
+    state->submit = icon_button("go-next-symbolic", _("Sign in"));
     gtk_box_append(GTK_BOX(state->row), state->eye);
     gtk_box_append(GTK_BOX(state->row), state->submit);
     g_signal_connect(state->eye, "clicked", G_CALLBACK(show_secret), state);
@@ -410,7 +411,7 @@ static GtkWidget *pin_view(Greeter *state) {
     state->erase_icon = gtk_image_new();
     gtk_widget_add_css_class(state->erase_icon, "pad-prompt");
     gtk_image_set_pixel_size(GTK_IMAGE(state->erase_icon), 22);
-    state->erase_label = gtk_label_new("Zurück");
+    state->erase_label = gtk_label_new(_("Back"));
     gtk_box_append(GTK_BOX(action), state->erase_icon);
     gtk_box_append(GTK_BOX(action), state->erase_label);
     gtk_button_set_child(GTK_BUTTON(back), action);
@@ -425,7 +426,7 @@ static GtkWidget *pin_view(Greeter *state) {
 
 static void activate(GtkApplication *app, Greeter *state) {
     state->window = gtk_application_window_new(app);
-    gtk_window_set_title(GTK_WINDOW(state->window), "NixOS · Anmeldung");
+    gtk_window_set_title(GTK_WINDOW(state->window), _("NixOS · Sign in"));
     gtk_window_set_decorated(GTK_WINDOW(state->window), FALSE);
     gtk_window_set_default_size(GTK_WINDOW(state->window), 1280, 800);
     g_object_get(gtk_widget_get_settings(state->window), "gtk-enable-animations", &state->animated, NULL);
@@ -490,7 +491,9 @@ static void activate(GtkApplication *app, Greeter *state) {
 
 int main(int argc, char **argv) {
     setlocale(LC_ALL, "");
-    setlocale(LC_TIME, "de_DE.UTF-8");
+    bindtextdomain("liquid-greeter", GREETER_LOCALE);
+    bind_textdomain_codeset("liquid-greeter", "UTF-8");
+    textdomain("liquid-greeter");
     FcConfigAppFontAddDir(FcConfigGetCurrent(), (const FcChar8 *)GREETER_FONTS);
     Greeter state = {0};
     state.preview = argc == 2 && g_str_equal(argv[1], "--preview");

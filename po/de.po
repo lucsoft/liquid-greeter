@@ -1,0 +1,46 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: liquid-greeter 0.1.0\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Hide password"
+msgstr "Passwort verbergen"
+
+msgid "Show password"
+msgstr "Passwort anzeigen"
+
+msgid "That did not work. Try again."
+msgstr "Das hat nicht geklappt. Versuch es noch einmal."
+
+msgid "Signing in…"
+msgstr "Anmeldung läuft …"
+
+msgid "Password"
+msgstr "Passwort"
+
+msgid "Sign in"
+msgstr "Anmelden"
+
+msgid "NixOS · Sign in"
+msgstr "NixOS · Anmeldung"
+
+msgid "The login service is unavailable."
+msgstr "Der Anmeldedienst ist gerade nicht erreichbar."
+
+msgid "This login requires an additional PAM response."
+msgstr "Diese Anmeldung benötigt eine zusätzliche PAM-Eingabe."
+
+msgid "The session could not be started."
+msgstr "Die Sitzung konnte nicht gestartet werden."
+
+msgid "%A, %B %-d, %Y"
+msgstr "%A, %-d. %B %Y"

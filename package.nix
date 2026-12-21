@@ -1,5 +1,6 @@
 { cage
 , imagemagick
+, gettext
 , lib
 , stdenv
 , pkg-config
@@ -19,9 +20,12 @@
 stdenv.mkDerivation {
   pname = "liquid-greeter-native";
   version = "0.1.0";
-  src = lib.cleanSource ./.;
+  src = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [ ./assets ./native ./po ];
+  };
   strictDeps = true;
-  nativeBuildInputs = [ imagemagick pkg-config makeWrapper wrapGAppsHook4 ];
+  nativeBuildInputs = [ imagemagick gettext pkg-config makeWrapper wrapGAppsHook4 ];
   buildInputs = [
     gtk4 fontconfig libepoxy json-glib sdl3 linux-pam
     gst_all_1.gstreamer gst_all_1.gst-plugins-base gst_all_1.gst-plugins-good
@@ -33,6 +37,7 @@ stdenv.mkDerivation {
     cp ${nixos-icons}/share/icons/hicolor/128x128/apps/nix-snowflake-white.png assets/nix-snowflake.png
     $CC -std=gnu11 -Wall -Wextra -O2 -DGREETER_DATA=\"$out/share/liquid-greeter\" \
       -DGREETER_FONTS=\"${inter}/share/fonts\" \
+      -DGREETER_LOCALE=\"$out/share/locale\" \
       $(pkg-config --cflags gtk4 fontconfig epoxy json-glib-1.0 gstreamer-app-1.0 gstreamer-video-1.0 sdl3) \
       native/main.c native/surface.c native/auth.c -o liquid-greeter \
       $(pkg-config --libs gtk4 fontconfig epoxy json-glib-1.0 gstreamer-app-1.0 gstreamer-video-1.0 sdl3) -lm
@@ -44,6 +49,8 @@ stdenv.mkDerivation {
     runHook preInstall
     install -Dm755 liquid-greeter "$out/bin/liquid-greeter"
     install -Dm755 pam_liquid_method.so "$out/lib/security/pam_liquid_method.so"
+    mkdir -p "$out/share/locale/de/LC_MESSAGES"
+    msgfmt --check -o "$out/share/locale/de/LC_MESSAGES/liquid-greeter.mo" po/de.po
     install -Dm644 -t "$out/share/liquid-greeter" \
       assets/*.svg assets/*.png assets/glass.vert assets/glass.frag native/style.css
     makeWrapper ${lib.getExe cage} "$out/bin/preview-liquid-greeter" \

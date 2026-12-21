@@ -4,6 +4,13 @@ A native GTK 4 greeter for greetd. OpenGL shaders refract the wallpaper
 through the clock and login controls. GStreamer plays local wallpaper videos,
 and SDL 3 detects gamepads and maps prompts for Steam Deck, Xbox and PlayStation.
 
+![Password sign-in at 2560×1440](docs/password.webp)
+
+![Controller PIN sign-in at 2560×1440](docs/controller.webp)
+
+Both screenshots use the animated menu background from *The Last of Us Part II*.
+[Steam Workshop wallpaper](https://steamcommunity.com/sharedfiles/filedetails/?id=2134446083)
+
 ## Preview
 
 Run this from a Wayland session with Nix flakes enabled.
@@ -15,6 +22,10 @@ nix run github:lucsoft/liquid-greeter
 Set `LIQUID_GREETER_WALLPAPER` to an absolute path to a WebM video to try it in
 the preview. The preview runs inside a nested Cage compositor and uses
 `123456` as a demo credential.
+
+Liquid Greeter uses GStreamer for video wallpapers, the same decoder used
+by wpebg for Workshop videos. wpebg uses skwd-paper to render live Workshop
+scenes. Liquid Greeter currently accepts video files.
 
 ## NixOS
 

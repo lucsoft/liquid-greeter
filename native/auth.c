@@ -1,4 +1,5 @@
 #include "auth.h"
+#include <glib/gi18n.h>
 #include "pam-method.h"
 #include <json-glib/json-glib.h>
 
@@ -45,7 +46,7 @@ static const char *member(JsonParser *reply, const char *name) {
 
 const char *greeter_login(const char *socket_path, const char *username,
                           const char *secret, gboolean pin, char *const *command) {
-    const char *failure = "Der Anmeldedienst ist gerade nicht erreichbar.";
+    const char *failure = _("The login service is unavailable.");
     g_autoptr(GSocketClient) client = g_socket_client_new();
     g_socket_client_set_timeout(client, 15);
     g_autoptr(GSocketAddress) address = g_unix_socket_address_new(socket_path);
@@ -69,7 +70,7 @@ const char *greeter_login(const char *socket_path, const char *username,
         if ((asks_secret && (sent_secret || (pin && !sent_method))) ||
             (asks_method && (sent_method || sent_secret)) ||
             (!asks_secret && !asks_method && !g_str_equal(prompt, "info") && !g_str_equal(prompt, "error"))) {
-            failure = "Diese Anmeldung benötigt eine zusätzliche PAM-Eingabe.";
+            failure = _("This login requires an additional PAM response.");
             break;
         }
         g_clear_object(&builder);
@@ -100,9 +101,9 @@ const char *greeter_login(const char *socket_path, const char *username,
         g_clear_object(&reply);
         reply = request(stream, builder);
         if (g_str_equal(member(reply, "type"), "success")) return NULL;
-        failure = "Die Sitzung konnte nicht gestartet werden.";
+        failure = _("The session could not be started.");
     } else if (g_str_equal(member(reply, "error_type"), "auth_error")) {
-        failure = "Das hat nicht geklappt. Versuch es noch einmal.";
+        failure = _("That did not work. Try again.");
     }
 
     if (reply) {
