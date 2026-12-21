@@ -4,7 +4,7 @@
 
 typedef struct GlassSurface GlassSurface;
 
-GlassSurface *glass_surface_new(GtkLabel *clock, const char *video_path);
+GlassSurface *glass_surface_new(GtkLabel *clock, const char *wallpaper_path);
 GtkWidget *glass_surface_widget(GlassSurface *surface);
 void glass_surface_update(GlassSurface *surface, GtkWidget *shape, gboolean field,
                           gboolean focused, float opacity, float target_y_offset, gboolean animated);

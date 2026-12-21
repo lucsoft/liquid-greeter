@@ -3,7 +3,6 @@
 #include "surface.h"
 #include <SDL3/SDL.h>
 #include <fontconfig/fontconfig.h>
-#include <gst/gst.h>
 #include <locale.h>
 
 #define PIN_LENGTH 6
@@ -210,21 +209,34 @@ static gboolean key_pressed(GtkEventControllerKey *controller G_GNUC_UNUSED,
     return GDK_EVENT_PROPAGATE;
 }
 
-static void set_glyph(GtkWidget *image, const char *family, const char *name) {
-    g_autofree char *file = g_strdup_printf(GREETER_DATA "/%s-%s.svg", family, name);
+static void set_glyph(GtkWidget *image, const char *family, const char *prefix, const char *suffix) {
+    g_autofree char *file = g_strdup_printf(GREETER_DATA "/kenney/%s/%s_%s.svg", family, prefix, suffix);
     gtk_image_set_from_file(GTK_IMAGE(image), file);
 }
 
 static void gamepad_icons(Greeter *state) {
-    const char *family = "deck";
+    static const struct {
+        const char *family, *prefix;
+        const char *west, *east, *north, *lt, *rt, *lb, *rb;
+    } glyphs[] = {
+        {"deck", "steamdeck", "button_x", "button_b", "button_y", "button_l2", "button_r2", "button_l1", "button_r1"},
+        {"xbox", "xbox", "button_x", "button_b", "button_y", "lt", "rt", "lb", "rb"},
+        {"playstation", "playstation", "button_square", "button_circle", "button_triangle",
+         "trigger_l2", "trigger_r2", "trigger_l1", "trigger_r1"},
+    };
+    unsigned index = 0;
     if (state->pad) {
         SDL_GamepadType type = SDL_GetRealGamepadType(state->pad);
-        if (type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5) family = "playstation";
-        else if (SDL_GetGamepadVendor(state->pad) != 0x28de) family = "xbox";
+        if (type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5) index = 2;
+        else if (SDL_GetGamepadVendor(state->pad) != 0x28de) index = 1;
     }
-    const char *names[] = {"west", "up", "left", "down", "right", "lt", "rt", "lb", "rb", "north"};
-    for (int i = 0; i < 10; i++) set_glyph(state->prompts[i], family, names[i]);
-    set_glyph(state->erase_icon, family, "east");
+    const char *suffixes[] = {
+        glyphs[index].west, "dpad_up_outline", "dpad_left_outline", "dpad_down_outline", "dpad_right_outline",
+        glyphs[index].lt, glyphs[index].rt, glyphs[index].lb, glyphs[index].rb, glyphs[index].north,
+    };
+    for (int i = 0; i < 10; ++i)
+        set_glyph(state->prompts[i], glyphs[index].family, glyphs[index].prefix, suffixes[i]);
+    set_glyph(state->erase_icon, glyphs[index].family, glyphs[index].prefix, glyphs[index].east);
 }
 
 static void gamepad_button(Greeter *state, SDL_GamepadButton button) {
@@ -504,7 +516,6 @@ int main(int argc, char **argv) {
     }
     state.username = state.preview ? g_get_user_name() : argv[1];
     state.command = state.preview ? NULL : argv + 2;
-    gst_init(NULL, NULL);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     state.pin_enabled = state.preview || g_strcmp0(g_getenv("LIQUID_GREETER_PIN"), "1") == 0;
     state.sdl = state.pin_enabled && SDL_Init(SDL_INIT_GAMEPAD);

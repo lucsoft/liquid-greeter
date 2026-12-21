@@ -50,6 +50,12 @@ let
   launcher = pkgs.writeShellScript "launch-liquid-greeter" ''
     export XDG_CACHE_HOME=/var/cache/liquid-greeter
     export LIQUID_GREETER_WALLPAPER=${lib.escapeShellArg cfg.wallpaper}
+    ${lib.optionalString (cfg.renderer != null) ''
+      export LIQUID_GREETER_RENDERER=${lib.escapeShellArg "${cfg.renderer}/bin/skwd-paper-v2"}
+    ''}
+    ${lib.optionalString (cfg.sceneAssets != null) ''
+      export SKWD_WE_ASSETS=${lib.escapeShellArg cfg.sceneAssets}
+    ''}
     ${lib.optionalString cfg.allowWallpaperSelection ''
       if [ -f ${workshopDirectory}/wallpaper.webm ] && [ -r ${workshopDirectory}/wallpaper.webm ]; then
         export LIQUID_GREETER_WALLPAPER=${workshopDirectory}/wallpaper.webm
@@ -75,7 +81,17 @@ in
     wallpaper = lib.mkOption {
       type = lib.types.str;
       default = "/var/lib/liquid-greeter/wallpaper.webm";
-      description = "Absolute path to a local wallpaper video readable by the greeter.";
+      description = "Absolute path to a wallpaper video or an installed Wallpaper Engine scene directory readable by the greeter.";
+    };
+    renderer = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = null;
+      description = "Optional skwd-paper package to use instead of the renderer bundled with Liquid Greeter.";
+    };
+    sceneAssets = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Absolute path to the Wallpaper Engine assets directory for scene rendering.";
     };
     sessionCommand = lib.mkOption {
       type = lib.types.path;

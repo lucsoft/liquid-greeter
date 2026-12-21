@@ -1,7 +1,6 @@
 #include "surface.h"
 #include <epoxy/gl.h>
-#include <gst/app/gstappsink.h>
-#include <gst/video/video.h>
+#include "skwd.h"
 #include <math.h>
 
 struct GlassSurface {
@@ -11,9 +10,11 @@ struct GlassSurface {
     int video_width, video_height;
     char *clock_text;
     int clock_width, clock_height;
-    GstElement *player;
-    GstAppSink *sink;
-    guint bus_watch;
+    SkwdStream *stream;
+    char *wallpaper_path;
+    int viewport_width, viewport_height;
+    gint64 viewport_changed;
+    gboolean stream_started;
     float geometry[5], from[5], material, from_material, opacity, focus_light, target_y_offset;
     gint64 transition_start;
     GtkWidget *shape;
@@ -116,6 +117,8 @@ static void realized(GtkGLArea *area, GlassSurface *surface) {
 static void unrealized(GtkGLArea *area, GlassSurface *surface) {
     gtk_gl_area_make_current(area);
     if (!surface->program || gtk_gl_area_get_error(area)) return;
+    skwd_stream_close(g_steal_pointer(&surface->stream));
+    surface->stream_started = FALSE;
     glDeleteTextures(1, &surface->wallpaper);
     glDeleteTextures(1, &surface->digits);
     glDeleteBuffers(1, &surface->vbo);
@@ -123,33 +126,6 @@ static void unrealized(GtkGLArea *area, GlassSurface *surface) {
     glDeleteProgram(surface->program);
     surface->program = 0;
     g_clear_pointer(&surface->clock_text, g_free);
-}
-
-static void upload_frame(GlassSurface *surface) {
-    if (!surface->sink) return;
-    GstSample *sample = gst_app_sink_try_pull_sample(surface->sink, 0);
-    if (!sample) return;
-    GstVideoInfo info;
-    GstVideoFrame frame;
-    if (gst_video_info_from_caps(&info, gst_sample_get_caps(sample)) &&
-        gst_video_frame_map(&frame, &info, gst_sample_get_buffer(sample), GST_MAP_READ)) {
-        const int width = GST_VIDEO_FRAME_WIDTH(&frame);
-        const int height = GST_VIDEO_FRAME_HEIGHT(&frame);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, surface->wallpaper);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, GST_VIDEO_FRAME_PLANE_STRIDE(&frame, 0) / 4);
-        const void *pixels = GST_VIDEO_FRAME_PLANE_DATA(&frame, 0);
-        if (width != surface->video_width || height != surface->video_height)
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-        else
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        surface->video_width = width;
-        surface->video_height = height;
-        gst_video_frame_unmap(&frame);
-    }
-    gst_sample_unref(sample);
 }
 
 static void upload_clock(GlassSurface *surface, int scale) {
@@ -205,8 +181,25 @@ static gboolean render(GtkGLArea *area, GdkGLContext *context G_GNUC_UNUSED,
     float h = gtk_widget_get_height(GTK_WIDGET(area)) * scale;
     glViewport(0, 0, w, h);
     glUseProgram(surface->program);
-    upload_frame(surface);
+    gint64 now = g_get_monotonic_time();
+    if (surface->viewport_width != w || surface->viewport_height != h) {
+        surface->viewport_width = w;
+        surface->viewport_height = h;
+        surface->viewport_changed = now;
+        surface->stream_started = FALSE;
+    }
+    if (!surface->stream_started && w > 0 && h > 0 &&
+        now - surface->viewport_changed >= 150 * G_TIME_SPAN_MILLISECOND) {
+        skwd_stream_close(g_steal_pointer(&surface->stream));
+        surface->stream_started = TRUE;
+        surface->stream = skwd_stream_open(surface->wallpaper_path, w, h);
+    }
+    skwd_stream_copy_latest(surface->stream, surface->wallpaper, &surface->video_width, &surface->video_height);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, surface->wallpaper);
     upload_clock(surface, scale);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, surface->digits);
     float ratio = (w / h) / ((float)surface->video_width / surface->video_height);
 #define UNIFORM(name) glGetUniformLocation(surface->program, name)
     glUniform2f(UNIFORM("viewport"), w, h);
@@ -241,25 +234,11 @@ static gboolean render(GtkGLArea *area, GdkGLContext *context G_GNUC_UNUSED,
     return TRUE;
 }
 
-static gboolean video_message(GstBus *bus G_GNUC_UNUSED, GstMessage *message, gpointer data) {
-    GlassSurface *surface = data;
-    if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_EOS)
-        gst_element_seek_simple(surface->player, GST_FORMAT_TIME,
-                                GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT, 0);
-    if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR) {
-        GError *error = NULL;
-        gst_message_parse_error(message, &error, NULL);
-        g_warning("Wallpaper video: %s", error->message);
-        g_error_free(error);
-        gst_element_set_state(surface->player, GST_STATE_NULL);
-    }
-    return G_SOURCE_CONTINUE;
-}
-
-GlassSurface *glass_surface_new(GtkLabel *clock, const char *video_path) {
+GlassSurface *glass_surface_new(GtkLabel *clock, const char *wallpaper_path) {
     GlassSurface *surface = g_new0(GlassSurface, 1);
     surface->clock = clock;
-    surface->area = gtk_gl_area_new();
+    surface->wallpaper_path = g_strdup(wallpaper_path);
+    surface->area = g_object_ref_sink(gtk_gl_area_new());
     gtk_gl_area_set_allowed_apis(GTK_GL_AREA(surface->area), GDK_GL_API_GL);
     gtk_gl_area_set_required_version(GTK_GL_AREA(surface->area), 3, 3);
     gtk_gl_area_set_auto_render(GTK_GL_AREA(surface->area), FALSE);
@@ -268,26 +247,6 @@ GlassSurface *glass_surface_new(GtkLabel *clock, const char *video_path) {
     g_signal_connect(surface->area, "realize", G_CALLBACK(realized), surface);
     g_signal_connect(surface->area, "unrealize", G_CALLBACK(unrealized), surface);
     g_signal_connect(surface->area, "render", G_CALLBACK(render), surface);
-    if (video_path && g_file_test(video_path, G_FILE_TEST_IS_REGULAR)) {
-        g_autofree char *uri = g_filename_to_uri(video_path, NULL, NULL);
-        GstElement *player = gst_element_factory_make("playbin", NULL);
-        GstElement *sink = gst_element_factory_make("appsink", NULL);
-        if (player && sink && uri) {
-            surface->player = gst_object_ref_sink(player);
-            surface->sink = GST_APP_SINK(gst_object_ref_sink(sink));
-            GstCaps *caps = gst_caps_from_string("video/x-raw,format=RGBA,pixel-aspect-ratio=1/1");
-            g_object_set(sink, "caps", caps, "sync", TRUE, "max-buffers", 1u, "drop", TRUE, NULL);
-            gst_caps_unref(caps);
-            g_object_set(player, "uri", uri, "flags", 1, "video-sink", sink, NULL);
-            GstBus *bus = gst_element_get_bus(player);
-            surface->bus_watch = gst_bus_add_watch(bus, video_message, surface);
-            gst_object_unref(bus);
-            gst_element_set_state(player, GST_STATE_PLAYING);
-        } else {
-            if (player) gst_object_unref(player);
-            if (sink) gst_object_unref(sink);
-        }
-    }
     return surface;
 }
 
@@ -309,12 +268,10 @@ void glass_surface_update(GlassSurface *surface, GtkWidget *shape, gboolean fiel
 }
 
 void glass_surface_free(GlassSurface *surface) {
-    if (surface->bus_watch) g_source_remove(surface->bus_watch);
-    if (surface->player) {
-        gst_element_set_state(surface->player, GST_STATE_NULL);
-        gst_object_unref(surface->player);
-        gst_object_unref(surface->sink);
-    }
+    if (gtk_widget_get_realized(surface->area)) unrealized(GTK_GL_AREA(surface->area), surface);
+    g_signal_handlers_disconnect_by_data(surface->area, surface);
+    g_object_unref(surface->area);
     g_free(surface->clock_text);
+    g_free(surface->wallpaper_path);
     g_free(surface);
 }
