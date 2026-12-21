@@ -1,8 +1,10 @@
 # Liquid Greeter
 
 A native GTK 4 greeter for greetd. OpenGL shaders refract the wallpaper
-through the clock and login controls. skwd-paper renders the wallpaper,
-and SDL 3 detects gamepads and maps prompts for Steam Deck, Xbox and PlayStation.
+through the clock and login controls. The login controls soften the refracted
+wallpaper inside their glass while keeping their edges sharp. skwd-paper renders
+the wallpaper, and SDL 3 detects gamepads and maps prompts for Steam Deck,
+Xbox and PlayStation.
 
 ![Password sign-in at 2560×1440](docs/password.webp)
 

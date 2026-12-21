@@ -204,6 +204,7 @@ static gboolean render(GtkGLArea *area, GdkGLContext *context G_GNUC_UNUSED,
 #define UNIFORM(name) glGetUniformLocation(surface->program, name)
     glUniform2f(UNIFORM("viewport"), w, h);
     glUniform2f(UNIFORM("crop"), MIN(1, ratio), MIN(1, 1 / ratio));
+    glUniform1f(UNIFORM("pixelScale"), scale);
 
     graphene_rect_t clock;
     if (surface->clock_text &&

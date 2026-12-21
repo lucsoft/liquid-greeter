@@ -5,6 +5,7 @@ uniform vec2 crop;
 uniform vec4 glass;
 uniform vec4 clockBounds;
 uniform float radius;
+uniform float pixelScale;
 uniform float time;
 uniform float glassOpacity;
 uniform float fieldMaterial;
@@ -23,9 +24,20 @@ float roundedBox(vec2 point, vec2 size, float curve) {
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - curve;
 }
 
-vec3 lensSample(vec2 center, vec3 normal, float depth) {
+vec2 lensPosition(vec2 center, vec3 normal, float depth) {
   vec3 ray = refract(vec3(0.0, 0.0, -1.0), normal, 1.0 / 1.49);
-  return sampleWallpaper(center + depth * ray.xy / -ray.z);
+  return center + depth * ray.xy / -ray.z;
+}
+
+vec3 diffuseWallpaper(vec2 pixel, float spread, vec3 sharp) {
+  vec2 step = vec2(spread, 0.0);
+  vec3 axes = sampleWallpaper(pixel + step.xy) + sampleWallpaper(pixel - step.xy)
+            + sampleWallpaper(pixel + step.yx) + sampleWallpaper(pixel - step.yx);
+  vec2 diagonal = vec2(spread * 0.707107);
+  vec2 other = vec2(diagonal.x, -diagonal.y);
+  vec3 corners = sampleWallpaper(pixel + diagonal) + sampleWallpaper(pixel - diagonal)
+               + sampleWallpaper(pixel + other) + sampleWallpaper(pixel - other);
+  return (sharp * 4.0 + axes * 2.0 + corners) / 16.0;
 }
 
 vec3 clockGlass(vec2 pixel, vec3 backdrop) {
@@ -41,7 +53,7 @@ vec3 clockGlass(vec2 pixel, vec3 backdrop) {
   vec2 slope = vec2(texture2D(digits, uv + dx).r - texture2D(digits, uv - dx).r,
                     texture2D(digits, uv + dy).r - texture2D(digits, uv - dy).r);
   vec3 normal = normalize(vec3(slope * 6.5, 1.0));
-  vec3 color = lensSample(pixel, normal, clockBounds.w * 0.34);
+  vec3 color = sampleWallpaper(lensPosition(pixel, normal, clockBounds.w * 0.34));
   float light = max(0.0, dot(-normal.xy, normalize(vec2(-0.55, -1.0))));
   float rim = (1.0 - smoothstep(0.45, 0.9, mask.r)) * length(normal.xy);
   color = mix(color, vec3(0.80), 0.29);
@@ -75,8 +87,15 @@ vec3 glassSurface(vec2 pixel, vec3 backdrop) {
   vec2 light = normalize(vec2(-0.58, -1.0));
   vec2 center = pixel - local * 0.115 * thickness;
 
-  // Trace the view ray through the curved rim into the wallpaper plane.
-  vec3 color = lensSample(center, normal, radius * mix(5.3, 3.9, fieldMaterial) * thickness);
+  // Sample the refracted backdrop first. Keep the rim sharp and diffuse the
+  // image behind the controls, with a lighter treatment for the password field.
+  vec2 source = lensPosition(center, normal, radius * mix(5.3, 3.9, fieldMaterial) * thickness);
+  vec3 color = sampleWallpaper(source);
+  float diffusion = smoothstep(0.16, 0.65, inset / radius) * mix(0.92, 0.70, fieldMaterial);
+  if (diffusion > 0.0) {
+    float spread = mix(5.5, 3.0, fieldMaterial) * pixelScale;
+    color = mix(color, diffuseWallpaper(source, spread, color), diffusion);
+  }
   color = mix(color, vec3(0.13), 0.12 + fieldMaterial * 0.19);
 
   // Fresnel reflection increases at grazing angles. Two broad lights catch
